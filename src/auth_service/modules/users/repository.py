@@ -10,8 +10,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from auth_service.db import UserSessions
-from auth_service.db.models import Users, OTPCode, UserSessions
+from auth_service.db.models import OTPCode, Users, UserSessions
 
 
 def _normalize_email(email: str) -> str:
@@ -246,6 +245,7 @@ class SessionRepository:
         rows = await self.db.execute(stmt)
         return len(list(rows.scalars().all()))
 
+
 class OTPRepository:
     def __init__(self, db: AsyncSession) -> None:
         self.db = db
@@ -298,7 +298,12 @@ class OTPRepository:
         filters = [OTPCode.code_hash == code_hash]
         if purpose is not None:
             filters.append(OTPCode.purpose == purpose)
-        stmt = select(OTPCode).where(and_(*filters)).order_by(OTPCode.created_at.desc()).limit(1)
+        stmt = (
+            select(OTPCode)
+            .where(and_(*filters))
+            .order_by(OTPCode.created_at.desc())
+            .limit(1)
+        )
         return await self.db.scalar(stmt)
 
     async def get_last_sent_at(self, email: str, purpose: str) -> datetime | None:
