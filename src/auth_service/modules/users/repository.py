@@ -11,7 +11,7 @@ from sqlalchemy import (
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auth_service.db import UserSessions
-from auth_service.db.models import Users
+from auth_service.db.models import Users, OTPCode, UserSessions
 
 
 def _normalize_email(email: str) -> str:
@@ -242,6 +242,117 @@ class SessionRepository:
             )
             .values(revoked_at=ts)
             .returning(UserSessions.id)
+        )
+        rows = await self.db.execute(stmt)
+        return len(list(rows.scalars().all()))
+
+class OTPRepository:
+    def __init__(self, db: AsyncSession) -> None:
+        self.db = db
+
+    async def create_code(
+        self,
+        *,
+        email: str,
+        code_hash: str,
+        purpose: str,
+        expires_at: datetime,
+        user_id: uuid.UUID | None = None,
+        code_id: uuid.UUID | None = None,
+    ) -> OTPCode:
+        record = OTPCode(
+            id=code_id or uuid.uuid4(),
+            user_id=user_id,
+            email=_normalize_email(email),
+            code_hash=code_hash,
+            purpose=purpose,
+            expires_at=expires_at,
+        )
+        self.db.add(record)
+        await self.db.flush()
+        return record
+
+    async def get_latest_active_by_email(
+        self,
+        email: str,
+        purpose: str,
+    ) -> OTPCode | None:
+        stmt = (
+            select(OTPCode)
+            .where(
+                func.lower(OTPCode.email) == _normalize_email(email),
+                OTPCode.purpose == purpose,
+                OTPCode.consumed_at.is_(None),
+            )
+            .order_by(OTPCode.created_at.desc(), OTPCode.id.desc())
+            .limit(1)
+        )
+        return await self.db.scalar(stmt)
+
+    async def get_by_code_hash(
+        self,
+        code_hash: str,
+        *,
+        purpose: str | None = None,
+    ) -> OTPCode | None:
+        filters = [OTPCode.code_hash == code_hash]
+        if purpose is not None:
+            filters.append(OTPCode.purpose == purpose)
+        stmt = select(OTPCode).where(and_(*filters)).order_by(OTPCode.created_at.desc()).limit(1)
+        return await self.db.scalar(stmt)
+
+    async def get_last_sent_at(self, email: str, purpose: str) -> datetime | None:
+        stmt = (
+            select(OTPCode.created_at)
+            .where(
+                func.lower(OTPCode.email) == _normalize_email(email),
+                OTPCode.purpose == purpose,
+            )
+            .order_by(OTPCode.created_at.desc())
+            .limit(1)
+        )
+        return await self.db.scalar(stmt)
+
+    async def increment_attemtps(self, otp_id: uuid.UUID) -> int:
+        stmt = (
+            update(OTPCode)
+            .where(OTPCode.id == otp_id)
+            .values(attempts=OTPCode.attempts + 1)
+            .returning(OTPCode.attempts)
+        )
+        attempts = await self.db.scalar(stmt)
+        return int(attempts or 0)
+
+    async def mark_consumed(
+        self,
+        otp_id: uuid.UUID,
+        *,
+        user_id: uuid.UUID | None = None,
+        consumed_at: datetime | None = None,
+    ) -> None:
+        values: dict[str, object] = {"consumed_at": consumed_at or _utcnow()}
+        if user_id is not None:
+            values["user_id"] = user_id
+        stmt = update(OTPCode).where(OTPCode.id == otp_id).values(**values)
+        await self.db.execute(stmt)
+
+    async def invalidate_prior_codes(
+        self,
+        email: str,
+        purpose: str,
+        *,
+        consumed_at: datetime | None = None,
+    ) -> int:
+        ts = consumed_at or _utcnow()
+        stmt = (
+            update(OTPCode)
+            .where(
+                func.lower(OTPCode.email) == _normalize_email(email),
+                OTPCode.purpose == purpose,
+                OTPCode.consumed_at.is_(None),
+            )
+            .values(consumed_at=ts)
+            .returning(OTPCode.id)
         )
         rows = await self.db.execute(stmt)
         return len(list(rows.scalars().all()))
