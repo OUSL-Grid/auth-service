@@ -10,10 +10,12 @@ requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.20.1",
     "asyncpg>=0.32.0",
+    "fastapi>=0.165.0",
     "psycopg2-binary>=2.9.13",
     "pydantic-settings>=2.16.3",
     "pyyaml>=6.0.4",
     "sqlalchemy>=2.1.9",
+    "uvicorn>=0.54.0",
 ]
 
 [project.scripts]
@@ -22,3 +24,9 @@ auth-service = "auth_service:main"
 [build-system]
 requires = ["uv_build>=0.12.9,<0.13.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]

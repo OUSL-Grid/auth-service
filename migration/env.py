@@ -1,12 +1,10 @@
 from logging.config import fileConfig
 
-from sqlalchemy import engine_from_config
-from sqlalchemy import pool
-
 from alembic import context
+from sqlalchemy import engine_from_config, pool
 
-from auth_service.db.models import Base
 from auth_service.core import get_settings
+from auth_service.db.models import Base
 
 db_url = get_settings().secrets.sync_db_url
 
