@@ -2,15 +2,23 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Protocol
 
 from fastapi import (
     Depends,
+    File,
     Header,
     HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
     status,
 )
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from auth_service.core.database import get_db
 
 
 # --------------------------------------------------------------------------- #
